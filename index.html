@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tool Stock Take PRO</title>
+
+<link rel="manifest" href="manifest.json">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<style>
+body { font-family: Arial; background:#0f172a; color:white; padding:15px }
+h1 { text-align:center }
+button { padding:10px; margin:5px; width:100% }
+table { width:100%; border-collapse: collapse; margin-top:10px }
+th, td { border:1px solid #333; padding:8px; font-size:12px }
+input { width:100% }
+img { width:60px; height:60px; object-fit:cover; border-radius:6px; margin-top:5px }
+.controls { display:flex; flex-direction:column }
+
+@media(min-width:768px){
+  button { width:auto }
+  .controls { flex-direction:row; justify-content:center }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🔧 Tool Stock Take PRO</h1>
+
+<div class="controls">
+<button id="add">➕ Add Tool</button>
+<button id="export">📦 Export ZIP</button>
+<button id="clear">🗑️ Clear</button>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>ID</th>
+<th>Tool</th>
+<th>Style</th>
+<th>Serial</th>
+<th>Photo Tool</th>
+<th>Photo ID</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="body"></tbody>
+</table>
+
+<script>
+let data = [];
+let sequence = parseInt(localStorage.getItem('sequence') || '1');
+
+function generateID(){
+    const id = "PS2" + String(sequence).padStart(4, '0');
+    sequence++;
+    localStorage.setItem('sequence', sequence);
+    return id;
+}
+
+const body = document.getElementById('body');
+
+// REGISTER SERVICE WORKER
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('service-worker.js');
+}
+
+// RENDER
+function render(){
+    body.innerHTML = '';
+
+    data.forEach((item,i)=>{
+        const row = document.createElement('tr');
+
+        row.innerHTML = `
+        <td>${i+1}</td>
+        <td>${item.id}</td>
+        <td><input value="${item.tool}" onchange="update(${i},'tool',this.value)"></td>
+        <td><input value="${item.style}" onchange="update(${i},'style',this.value)"></td>
+        <td><input value="${item.serial}" onchange="update(${i},'serial',this.value)"></td>
+
+        <td>
+            <input type="file" accept="image/*" onchange="uploadTool(event,${i})">
+            ${item.photoTool ? `<img src="${item.photoTool}">` : ""}
+        </td>
+
+        <td>
+            <input type="file" accept="image/*" onchange="uploadID(event,${i})">
+            ${item.photoID ? `<img src="${item.photoID}">` : ""}
+        </td>
+
+        <td><button onclick="removeItem(${i})">X</button></td>
+        `;
+
+        body.appendChild(row);
+    });
+}
+
+function update(i,key,val){
+    data[i][key] = val;
+}
+
+document.getElementById('add').onclick = ()=>{
+    data.push({
+        id: generateID(),
+        tool:'',
+        style:'',
+        serial:'',
+        photoTool:'',
+        photoToolName:'',
+        photoID:'',
+        photoIDName:''
+    });
+    render();
+};
+
+function removeItem(i){
+    data.splice(i,1);
+    render();
+}
+
+function uploadTool(e,i){
+    const file = e.target.files[0];
+    if(!file) return;
+
+    const ext = file.name.split('.').pop();
+    const name = data[i].id + "." + ext;
+
+    data[i].photoToolName = name;
+
+    const reader = new FileReader();
+    reader.onload = ()=>{
+        data[i].photoTool = reader.result;
+        render();
+    };
+    reader.readAsDataURL(file);
+}
+
+function uploadID(e,i){
+    const file = e.target.files[0];
+    if(!file) return;
+
+    const ext = file.name.split('.').pop();
+    const name = data[i].id + "_id." + ext;
+
+    data[i].photoIDName = name;
+
+    const reader = new FileReader();
+    reader.onload = ()=>{
+        data[i].photoID = reader.result;
+        render();
+    };
+    reader.readAsDataURL(file);
+}
+
+document.getElementById('export').onclick = async ()=>{
+    const zip = new JSZip();
+    let csv = "ID,Tool,Style,Serial,PhotoTool,PhotoID\n";
+
+    for(let item of data){
+        csv += `${item.id},${item.tool},${item.style},${item.serial},${item.photoToolName},${item.photoIDName}\n`;
+
+        if(item.photoTool){
+            zip.file(item.photoToolName, item.photoTool.split(',')[1], {base64:true});
+        }
+
+        if(item.photoID){
+            zip.file(item.photoIDName, item.photoID.split(',')[1], {base64:true});
+        }
+    }
+
+    zip.file("tools.csv", csv);
+
+    const content = await zip.generateAsync({type:"blob"});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(content);
+    a.download = "stock_take.zip";
+    a.click();
+};
+
+document.getElementById('clear').onclick = ()=>{
+    data = [];
+    render();
+};
+</script>
+
+</body>
+</html>
