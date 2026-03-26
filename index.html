@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tool Tracking System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- JSZip + XLSX -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+</head>
+
+<body class="bg-gray-100">
+
+<div class="max-w-5xl mx-auto p-6">
+
+<h1 class="text-3xl font-bold mb-6">⚙️ Tool Tracking Dashboard</h1>
+
+<!-- Sector Selection -->
+<div class="mb-6">
+<label class="block mb-2 font-semibold">Select Sector</label>
+<select id="sector" class="w-full p-3 border rounded">
+<option value="">Choose...</option>
+<option value="PS1">PS1</option>
+<option value="PS2">PS2</option>
+<option value="PS3">PS3</option>
+<option value="PS4">PS4</option>
+
+</select>
+</div>
+
+<!-- Form -->
+<div class="bg-white p-6 rounded shadow mb-6">
+<h2 class="text-xl font-semibold mb-4">Add Equipment</h2>
+
+<input id="model" placeholder="Equipment Model" class="w-full p-2 mb-3 border rounded">
+<input id="patrimony" placeholder="Patrimony Number" class="w-full p-2 mb-3 border rounded">
+<input id="serial" placeholder="Serial Number" class="w-full p-2 mb-3 border rounded">
+
+<label class="block mb-2">Equipment Photo</label>
+<input type="file" id="photo1" class="mb-3">
+
+<label class="block mb-2">Serial Label Photo</label>
+<input type="file" id="photo2" class="mb-3">
+
+<button onclick="addItem()" class="bg-blue-600 text-white px-4 py-2 rounded">
+➕ Add Item
+</button>
+</div>
+
+<!-- List -->
+<div class="bg-white p-6 rounded shadow mb-6">
+<h2 class="text-xl font-semibold mb-4">Items</h2>
+<ul id="list" class="space-y-2"></ul>
+</div>
+
+<!-- Export -->
+<button onclick="exportData()" class="bg-green-600 text-white px-6 py-3 rounded w-full text-lg">
+📦 Finalize Report
+</button>
+
+</div>
+
+<script>
+
+let items = JSON.parse(localStorage.getItem("items")) || [];
+
+function saveStorage() {
+localStorage.setItem("items", JSON.stringify(items));
+renderList();
+}
+
+function addItem() {
+const model = document.getElementById("model").value;
+const patrimony = document.getElementById("patrimony").value;
+const serial = document.getElementById("serial").value;
+const sector = document.getElementById("sector").value;
+
+if (!model || !patrimony || !serial || !sector) {
+alert("Fill all fields");
+return;
+}
+
+const photo1 = document.getElementById("photo1").files[0];
+const photo2 = document.getElementById("photo2").files[0];
+
+const reader1 = new FileReader();
+const reader2 = new FileReader();
+
+reader1.onload = function(e1) {
+reader2.onload = function(e2) {
+
+items.push({
+model,
+patrimony,
+serial,
+sector,
+photo1: e1.target.result,
+photo2: e2.target.result
+});
+
+saveStorage();
+clearForm();
+};
+if(photo2) reader2.readAsDataURL(photo2);
+};
+if(photo1) reader1.readAsDataURL(photo1);
+}
+
+function clearForm() {
+document.getElementById("model").value = "";
+document.getElementById("patrimony").value = "";
+document.getElementById("serial").value = "";
+}
+
+function renderList() {
+const list = document.getElementById("list");
+list.innerHTML = "";
+
+items.forEach((item, index) => {
+const li = document.createElement("li");
+li.className = "p-2 border rounded flex justify-between";
+li.innerHTML = `
+${item.patrimony} - ${item.model}
+<button onclick="removeItem(${index})" class="text-red-500">❌</button>
+`;
+list.appendChild(li);
+});
+}
+
+function removeItem(index) {
+items.splice(index, 1);
+saveStorage();
+}
+
+async function exportData() {
+
+if(items.length === 0){
+alert("No data");
+return;
+}
+
+const zip = new JSZip();
+const sector = items[0].sector;
+const folder = zip.folder(sector);
+
+// Excel Data
+const data = items.map(i => ({
+Sector: i.sector,
+Model: i.model,
+Patrimony: i.patrimony,
+Serial: i.serial
+}));
+
+const worksheet = XLSX.utils.json_to_sheet(data);
+const workbook = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(workbook, worksheet, "Report");
+
+const excelBuffer = XLSX.write(workbook, {bookType: "xlsx", type: "array"});
+folder.file("General_Report.xlsx", excelBuffer);
+
+// Images
+items.forEach(i => {
+
+const img1 = i.photo1.split(',')[1];
+const img2 = i.photo2.split(',')[1];
+
+folder.file(`${i.patrimony}_${i.model}.jpg`, img1, {base64: true});
+folder.file(`${i.patrimony}_SERIAL.jpg`, img2, {base64: true});
+
+});
+
+// Generate ZIP
+zip.generateAsync({type:"blob"}).then(content => {
+
+const a = document.createElement("a");
+a.href = URL.createObjectURL(content);
+a.download = `Inventory_${new Date().getFullYear()}.zip`;
+a.click();
+
+localStorage.removeItem("items");
+items = [];
+renderList();
+
+});
+
+}
+
+renderList();
+
+</script>
+
+</body>
+</html>
